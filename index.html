@@ -57,6 +57,22 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const ym=d=>d.slice(0,7);
 const S={user:null,role:null,settings:{},apts:[],pays:[],exps:[],cats:[],tab:'sum',msg:null,sel:null,sumFrom:null,sumTo:null,sum:null,confirm:null};
 
+function rcLink(r){return r.receipt_path?`<a href="#" data-rc="${esc(r.receipt_path)}">📎 إيصال</a>`:''}
+async function upRcpt(dir,file){
+  if(!file)return null;
+  try{
+    const bmp=await createImageBitmap(file);const sc=Math.min(1,1400/Math.max(bmp.width,bmp.height));
+    const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
+    cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.72));
+    const path=dir+'/'+crypto.randomUUID()+'.jpg';
+    const u=await sb.storage.from('receipts').upload(path,blob,{contentType:'image/jpeg'});
+    return u.error?false:path;
+  }catch(e){return false}
+}
+document.addEventListener('click',async e=>{const a=e.target.closest&&e.target.closest('[data-rc]');if(!a)return;e.preventDefault();
+  const w=window.open('','_blank');const r=await sb.storage.from('receipts').createSignedUrl(a.dataset.rc,300);
+  if(r.data&&w)w.location=r.data.signedUrl;else if(w)w.close()});
 function setMsg(t,k){S.msg=t?{t,k}:null;}
 function msgHtml(){return S.msg?`<div class="msg ${S.msg.k==='e'?'e':'k'}">${esc(S.msg.t)}</div>`:''}
 
@@ -185,7 +201,7 @@ function stmtHtml(apt){
   <div class="grid"><div class="kpi"><span>المطلوب لحد دلوقتي</span><b class="num">${fmt(st.due)}</b></div><div class="kpi"><span>المدفوع</span><b class="num">${fmt(st.paid)}</b></div></div>
   <p class="${st.arrears>0?'bad':'ok'}">${st.arrears>0?'متأخر: '+fmt(st.arrears):(st.arrears<0?'مدفوع مقدمًا: '+fmt(-st.arrears):'مفيش متأخرات')}</p>
   <div class="scroll"><table><tr><th>الشهر</th><th>المطلوب</th><th>المدفوع</th><th>الفرق</th></tr>${st.rows.map(r=>`<tr><td>${mlabel(r.m)}</td><td class="num">${fmt(r.req)}</td><td class="num">${fmt(r.paid)}</td><td class="num ${r.diff<0?'bad':'ok'}">${fmt(r.diff)}</td></tr>`).join('')}</table></div>
-  <h2 style="margin-top:14px">الدفعات</h2>${st.mine.length?`<table><tr><th>التاريخ</th><th>عن شهر</th><th>المبلغ</th><th>مرجع انستا باي</th></tr>${st.mine.map(p=>`<tr><td class="num">${p.paid_on}</td><td>${mlabel(p.month)}</td><td class="num">${fmt(p.amount)}</td><td class="num">${esc(p.reference||'')}</td></tr>`).join('')}</table>`:'<p class="muted">لسه مفيش دفعات</p>'}</div>`;
+  <h2 style="margin-top:14px">الدفعات</h2>${st.mine.length?`<table><tr><th>التاريخ</th><th>عن شهر</th><th>المبلغ</th><th>مرجع انستا باي</th></tr>${st.mine.map(p=>`<tr><td class="num">${p.paid_on}</td><td>${mlabel(p.month)}</td><td class="num">${fmt(p.amount)}</td><td class="num">${esc(p.reference||'')} ${rcLink(p)}</td></tr>`).join('')}</table>`:'<p class="muted">لسه مفيش دفعات</p>'}</div>`;
 }
 function vMine(){
   if(!S.apts.some(a=>a.owner_user===S.user.id)){V('<div class="card"><p>لسه مفيش شقة مربوطة بحسابك. اطلب من مدير العمارة يسجل إيميلك على شقتك، وبعدها اعمل خروج ودخول.</p></div>');return}
@@ -202,12 +218,13 @@ function vPay(){
   <label>المبلغ</label><input type="number" inputmode="decimal" id="pv" value="${esc(amt)}">
   <label>رقم عملية انستا باي (اختياري)</label><input id="pr" dir="ltr">
   <label>ملاحظات (اختياري)</label><input id="pn">
+  <label>إرفاق إيصال (اختياري)</label><input type="file" accept="image/*" id="pf">
   <button class="p" id="ps">حفظ الدفعة</button></div>
   <div class="card"><h2>المتأخرين</h2>${arrears.length?`<table><tr><th>الشقة</th><th>المالك</th><th>المتأخر</th></tr>${arrears.map(x=>`<tr><td>${esc(x.a.number)}</td><td>${esc(x.a.owner_name||'')}</td><td class="num bad">${fmt(x.arrears)}</td></tr>`).join('')}</table>`:'<p class="ok">مفيش متأخرات</p>'}</div>
-  <div class="card"><h2>آخر الدفعات</h2>${S.pays.length?`<table>${S.pays.slice(0,40).map(p=>{const a=S.apts.find(x=>x.id===p.apartment_id);return `<tr><td>شقة ${esc(a?a.number:'?')}<div class="muted">${p.paid_on} - عن ${mlabel(p.month)}</div></td><td class="num">${fmt(p.amount)}</td><td>${S.role!=='manager'?'':S.confirm==='p'+p.id?`<button class="d" data-ok="${p.id}">تأكيد الحذف</button>`:`<button class="d" data-del="${p.id}">حذف</button>`}</td></tr>`}).join('')}</table>`:'<p class="muted">لسه مفيش دفعات</p>'}</div>`);
+  <div class="card"><h2>آخر الدفعات</h2>${S.pays.length?`<table>${S.pays.slice(0,40).map(p=>{const a=S.apts.find(x=>x.id===p.apartment_id);return `<tr><td>شقة ${esc(a?a.number:'?')}<div class="muted">${p.paid_on} - عن ${mlabel(p.month)} ${rcLink(p)}</div></td><td class="num">${fmt(p.amount)}</td><td>${S.role!=='manager'?'':S.confirm==='p'+p.id?`<button class="d" data-ok="${p.id}">تأكيد الحذف</button>`:`<button class="d" data-del="${p.id}">حذف</button>`}</td></tr>`}).join('')}</table>`:'<p class="muted">لسه مفيش دفعات</p>'}</div>`);
   $('#ps').onclick=()=>{const v=Number($('#pv').value),m=$('#pm').value;
     if(!(v>0)||!m){setMsg('اكتب المبلغ والشهر','e');render();return}
-    act(()=>sb.from('payments').insert({apartment_id:Number($('#pa').value),paid_on:$('#pd').value||today(),month:m+'-01',amount:v,reference:$('#pr').value.trim()||null,notes:$('#pn').value.trim()||null}),'تم تسجيل الدفعة')};
+    act(async()=>{const aid=Number($('#pa').value);const rp=await upRcpt('pay/'+aid,$('#pf').files[0]);if(rp===false)return{error:{message:'فشل رفع الإيصال'}};return sb.from('payments').insert({receipt_path:rp,apartment_id:aid,paid_on:$('#pd').value||today(),month:m+'-01',amount:v,reference:$('#pr').value.trim()||null,notes:$('#pn').value.trim()||null})},'تم تسجيل الدفعة')};
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{S.confirm='p'+b.dataset.del;vPay()});
   document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>act(()=>sb.from('payments').delete().eq('id',b.dataset.ok),'تم حذف الدفعة'));
 }
@@ -217,10 +234,11 @@ function vExp(){
   <label>البند</label><select id="ec">${S.cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select>
   <div class="two"><div><label>المبلغ</label><input type="number" inputmode="decimal" id="ev"></div><div><label>التاريخ</label><input type="date" id="ed" value="${today()}"></div></div>
   <label>تفاصيل (اختياري)</label><input id="en">
+  <label>إرفاق إيصال (اختياري)</label><input type="file" accept="image/*" id="pf">
   <button class="p" id="es">حفظ المصروف</button></div>
-  <div class="card"><h2>آخر المصروفات</h2>${S.exps.length?`<table>${S.exps.slice(0,50).map(e=>`<tr><td>${esc(e.category)}<div class="muted">${e.spent_on}${e.description?' - '+esc(e.description):''}</div></td><td class="num">${fmt(e.amount)}</td><td>${S.role!=='manager'?'':S.confirm==='e'+e.id?`<button class="d" data-ok="${e.id}">تأكيد الحذف</button>`:`<button class="d" data-del="${e.id}">حذف</button>`}</td></tr>`).join('')}</table>`:'<p class="muted">لسه مفيش مصروفات</p>'}</div>`);
+  <div class="card"><h2>آخر المصروفات</h2>${S.exps.length?`<table>${S.exps.slice(0,50).map(e=>`<tr><td>${esc(e.category)}<div class="muted">${e.spent_on}${e.description?' - '+esc(e.description):''} ${rcLink(e)}</div></td><td class="num">${fmt(e.amount)}</td><td>${S.role!=='manager'?'':S.confirm==='e'+e.id?`<button class="d" data-ok="${e.id}">تأكيد الحذف</button>`:`<button class="d" data-del="${e.id}">حذف</button>`}</td></tr>`).join('')}</table>`:'<p class="muted">لسه مفيش مصروفات</p>'}</div>`);
   $('#es').onclick=()=>{const v=Number($('#ev').value);if(!(v>0)){setMsg('اكتب المبلغ','e');render();return}
-    act(()=>sb.from('expenses').insert({category:$('#ec').value,amount:v,spent_on:$('#ed').value||today(),description:$('#en').value.trim()||null}),'تم تسجيل المصروف')};
+    act(async()=>{const rp=await upRcpt('exp',$('#pf').files[0]);if(rp===false)return{error:{message:'فشل رفع الإيصال'}};return sb.from('expenses').insert({receipt_path:rp,category:$('#ec').value,amount:v,spent_on:$('#ed').value||today(),description:$('#en').value.trim()||null})},'تم تسجيل المصروف')};
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{S.confirm='e'+b.dataset.del;vExp()});
   document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>act(()=>sb.from('expenses').delete().eq('id',b.dataset.ok),'تم حذف المصروف'));
 }
