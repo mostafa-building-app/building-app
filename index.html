@@ -53,7 +53,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=n=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
 const MN=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const mlabel=d=>{const x=new Date(d+'T00:00:00');return MN[x.getMonth()]+' '+x.getFullYear()};
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const ym=d=>d.slice(0,7);
 const S={user:null,role:null,settings:{},apts:[],pays:[],exps:[],cats:[],tab:'sum',msg:null,sel:null,sumFrom:null,sumTo:null,sum:null,confirm:null};
 
@@ -131,12 +131,13 @@ function render(){
   $('#out').onclick=async()=>{await sb.auth.signOut()};
   document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;S.sel=null;S.confirm=null;setMsg(null);render()});
   ({sum:vSum,pay:vPay,exp:vExp,apt:vApt,set:vSet,mine:vMine})[S.tab]();
+  if(mg&&!Number(S.settings.monthly_amount)&&S.tab!=='set')$('#v').insertAdjacentHTML('afterbegin','<div class="msg e">لسه ما حددتش المساهمة الشهرية. روح إعدادات وحط المبلغ عشان المتأخرات تتحسب.</div>');
 }
 const V=h=>{$('#v').innerHTML=h};
 async function act(fn,okMsg){
   const r=await fn();
   if(r&&r.error){setMsg('حصل خطأ: '+r.error.message,'e');render();return false}
-  setMsg(okMsg,'k');await loadAll();render();return true;
+  setMsg(okMsg,'k');await loadAll();render();window.scrollTo(0,0);return true;
 }
 
 function vSum(){
