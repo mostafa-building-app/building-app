@@ -251,7 +251,7 @@ function vApt(){
   <label>اسم المالك</label><input data-f="owner_name" data-id="${a.id}" value="${esc(a.owner_name)}">
   <label>التليفون</label><input data-f="phone" data-id="${a.id}" dir="ltr" value="${esc(a.phone)}">
   <label>إيميل المالك (للتواصل فقط)</label><input data-f="owner_email" data-id="${a.id}" dir="ltr" value="${esc(a.owner_email)}">
-  ${a.owner_user?`<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" style="width:auto" data-sup="${a.id}" ${a.is_supervisor?'checked':''}> مشرف عمارة (يسجل تحصيل ومصروفات)</label>`:''}
+  <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" style="width:auto" data-sup="${a.id}" ${a.is_supervisor?'checked':''}> مشرف عمارة (يسجل تحصيل ومصروفات)</label>
   <div class="row" style="margin-top:10px"><button class="s" data-save="${a.id}">حفظ</button><button class="s" data-st="${a.id}">كشف الشقة</button><button class="s" data-rs="${a.id}">كود جديد</button>${S.confirm==='a'+a.id?`<button class="d" data-ok="${a.id}">تأكيد الحذف</button>`:`<button class="d" data-del="${a.id}">حذف</button>`}</div></div>`).join('')}`);
   $('#na').onclick=()=>{const n=$('#nn').value.trim();if(!n){setMsg('اكتب رقم الشقة','e');render();return}act(()=>sb.from('apartments').insert({number:n}),'تمت إضافة الشقة')};
   document.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{const id=b.dataset.save;const g=f=>document.querySelector(`[data-f="${f}"][data-id="${id}"]`).value.trim()||null;
