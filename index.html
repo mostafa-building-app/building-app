@@ -95,34 +95,54 @@ async function boot(){
   const {data}=await sb.auth.getSession();
   S.user=data.session?.user||null;
   if(!S.user){render();return}
-  await sb.rpc('claim_apartment');
   const m=await sb.rpc('is_manager');
-  S.role=m.data===true?'manager':'owner';
+  if(m.data===true)S.role='manager';
+  else{const k=await sb.rpc('is_member');S.role=k.data===true?'owner':'none'}
   S.tab='sum';
-  await loadAll();render();
+  if(S.role!=='none')await loadAll();
+  render();
 }
 sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){S.user=null;S.role=null;render()}});
 
 function renderLogin(){
   $('#app').innerHTML=`<div class="login"><div class="card"><h2>إدارة العمارة</h2>
-  <p class="muted">سجّل الدخول بالإيميل وكلمة السر. لو أول مرة، اضغط "حساب جديد" بنفس الإيميل المسجل عند مدير العمارة.</p>
+  <p class="muted">سجّل الدخول بالإيميل وكلمة السر. لو أول مرة، اكتب كود الدعوة اللي واخده من مدير العمارة واضغط "حساب جديد".</p>
   ${msgHtml()}
   <label>الإيميل</label><input id="em" type="email" inputmode="email" dir="ltr" autocomplete="username">
   <label>كلمة السر (٦ حروف على الأقل)</label><input id="pw" type="password" dir="ltr" autocomplete="current-password">
+  <label>كود الدعوة (للحساب الجديد فقط)</label><input id="ic" dir="ltr" autocomplete="off" autocapitalize="characters">
   <button class="p" id="li">دخول</button>
   <button class="s" id="su" style="width:100%;margin-top:10px;padding:11px">حساب جديد</button></div></div>`;
   $('#li').onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});
     if(error){setMsg('الإيميل أو كلمة السر غلط','e');render()}else{setMsg(null);boot()}};
   $('#su').onclick=async()=>{const e=$('#em').value.trim(),p=$('#pw').value;
-    if(!e||p.length<6){setMsg('اكتب الإيميل وكلمة سر ٦ حروف على الأقل','e');render();return}
+    const code=$('#ic').value.trim();
+    if(!e||p.length<6||!code){setMsg('اكتب الإيميل وكلمة سر ٦ حروف على الأقل وكود الدعوة','e');render();return}
     const {data,error}=await sb.auth.signUp({email:e,password:p});
     if(error){setMsg('تعذر إنشاء الحساب: '+error.message,'e');render();return}
     if(!data.session){setMsg('تم إنشاء الحساب. افتح الإيميل لتأكيده ثم ادخل.','k');render();return}
-    setMsg(null);boot()};
+    const ok=await redeem(code);
+    if(!ok){setMsg('تم إنشاء الحساب لكن كود الدعوة غلط أو مستخدم. اطلب كود جديد من المدير.','e')}else setMsg(null);
+    boot()};
+}
+async function redeem(code){
+  let r=await sb.rpc('claim_apartment',{p_code:code});
+  if(r.data===true)return true;
+  r=await sb.rpc('claim_manager',{p_code:code});
+  return r.data===true;
+}
+function renderCode(){
+  $('#app').innerHTML=`<div class="login"><div class="card"><h2>تفعيل الحساب</h2>
+  <p class="muted">حسابك لسه مش مربوط بشقة. اكتب كود الدعوة من مدير العمارة.</p>${msgHtml()}
+  <label>كود الدعوة</label><input id="ic" dir="ltr" autocomplete="off" autocapitalize="characters">
+  <button class="p" id="rc">تفعيل</button><button class="s" id="out" style="width:100%;margin-top:10px;padding:11px">خروج</button></div></div>`;
+  $('#rc').onclick=async()=>{const ok=await redeem($('#ic').value.trim());if(ok){setMsg(null);boot()}else{setMsg('الكود غلط أو مستخدم','e');render()}};
+  $('#out').onclick=()=>sb.auth.signOut();
 }
 
 function render(){
   if(!S.user){renderLogin();return}
+  if(S.role==='none'){renderCode();return}
   const mg=S.role==='manager';
   const tabs=mg?[['sum','الملخص'],['pay','تحصيل'],['exp','مصروفات'],['apt','الشقق'],['set','إعدادات']]:[['sum','الملخص'],['mine','شقتي']];
   $('#app').innerHTML=`<header><h1>${esc(S.settings.building_name||'إدارة العمارة')}</h1><button id="out">خروج</button></header>
@@ -201,14 +221,16 @@ function vExp(){
 function vApt(){
   if(S.sel){const a=S.apts.find(x=>x.id===S.sel);if(a){V(`<button class="s" id="bk">رجوع</button><div style="height:10px"></div>${stmtHtml(a)}`);$('#bk').onclick=()=>{S.sel=null;vApt()};return}}
   V(`<div class="card"><h2>إضافة شقة</h2><label>رقم الشقة</label><input id="nn"><button class="p" id="na">إضافة</button></div>
-  ${S.apts.map(a=>`<div class="card"><div class="row"><b>شقة ${esc(a.number)}</b><span class="muted">${a.owner_user?'الحساب مربوط':''}</span></div>
+  ${S.apts.map(a=>`<div class="card"><div class="row"><b>شقة ${esc(a.number)}</b><span class="muted">${a.owner_user?'الحساب مربوط':'غير مربوط'}</span></div>
+  ${a.owner_user?'':`<div class="muted">كود الدعوة: <b dir="ltr" style="user-select:all">${esc(a.invite_code)}</b></div>`}</div>
   <label>اسم المالك</label><input data-f="owner_name" data-id="${a.id}" value="${esc(a.owner_name)}">
   <label>التليفون</label><input data-f="phone" data-id="${a.id}" dir="ltr" value="${esc(a.phone)}">
-  <label>إيميل المالك (للدخول والعرض)</label><input data-f="owner_email" data-id="${a.id}" dir="ltr" value="${esc(a.owner_email)}">
-  <div class="row" style="margin-top:10px"><button class="s" data-save="${a.id}">حفظ</button><button class="s" data-st="${a.id}">كشف الشقة</button>${S.confirm==='a'+a.id?`<button class="d" data-ok="${a.id}">تأكيد الحذف</button>`:`<button class="d" data-del="${a.id}">حذف</button>`}</div></div>`).join('')}`);
+  <label>إيميل المالك (للتواصل فقط)</label><input data-f="owner_email" data-id="${a.id}" dir="ltr" value="${esc(a.owner_email)}">
+  <div class="row" style="margin-top:10px"><button class="s" data-save="${a.id}">حفظ</button><button class="s" data-st="${a.id}">كشف الشقة</button><button class="s" data-rs="${a.id}">كود جديد</button>${S.confirm==='a'+a.id?`<button class="d" data-ok="${a.id}">تأكيد الحذف</button>`:`<button class="d" data-del="${a.id}">حذف</button>`}</div></div>`).join('')}`);
   $('#na').onclick=()=>{const n=$('#nn').value.trim();if(!n){setMsg('اكتب رقم الشقة','e');render();return}act(()=>sb.from('apartments').insert({number:n}),'تمت إضافة الشقة')};
   document.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{const id=b.dataset.save;const g=f=>document.querySelector(`[data-f="${f}"][data-id="${id}"]`).value.trim()||null;
     act(()=>sb.from('apartments').update({owner_name:g('owner_name'),phone:g('phone'),owner_email:g('owner_email')}).eq('id',id),'تم حفظ بيانات الشقة')});
+  document.querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>act(()=>sb.rpc('reset_invite',{p_id:Number(b.dataset.rs)}),'تم عمل كود جديد وفصل الحساب القديم'));
   document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{S.sel=Number(b.dataset.st);vApt()});
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{S.confirm='a'+b.dataset.del;vApt()});
   document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>act(()=>sb.from('apartments').delete().eq('id',b.dataset.ok),'تم حذف الشقة (لو ليها دفعات مش هتتحذف)'));
