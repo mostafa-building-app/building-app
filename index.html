@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f766e">
+<title>إدارة العمارة</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--g:#0f766e;--g2:#ccfbf1;--bg:#f4f6f5;--t:#1a2321;--m:#5f6f6b;--r:#b42318;--b:#d9e1df}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--t);font-size:16px}
+header{background:var(--g);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0}
+header button{background:transparent;color:#fff;border:1px solid #fff8;border-radius:8px;padding:6px 10px;font-size:14px}
+nav{display:flex;overflow-x:auto;background:#fff;border-bottom:1px solid var(--b);position:sticky;top:52px;z-index:4}
+nav button{flex:1 0 auto;border:0;background:none;padding:12px 14px;font-size:15px;color:var(--m);border-bottom:3px solid transparent;white-space:nowrap}
+nav button.on{color:var(--g);border-bottom-color:var(--g);font-weight:700}
+main{max-width:760px;margin:0 auto;padding:12px}
+.card{background:#fff;border:1px solid var(--b);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:16px;margin:0 0 10px}
+label{display:block;font-size:14px;color:var(--m);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--b);border-radius:8px;font-size:16px;font-family:inherit;background:#fff}
+button.p{background:var(--g);color:#fff;border:0;border-radius:8px;padding:12px 16px;font-size:16px;margin-top:12px;width:100%}
+button.s{background:#fff;color:var(--g);border:1px solid var(--g);border-radius:8px;padding:7px 12px;font-size:14px}
+button.d{background:#fff;color:var(--r);border:1px solid var(--r);border-radius:8px;padding:7px 12px;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--g2);border-radius:10px;padding:12px}
+.kpi b{display:block;font-size:20px;margin-top:4px}
+.kpi span{font-size:13px;color:var(--m)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--b);text-align:right;vertical-align:top}
+th{color:var(--m);font-weight:600;font-size:13px}
+.num{direction:ltr;text-align:left;white-space:nowrap}
+.bad{color:var(--r);font-weight:700}.ok{color:var(--g);font-weight:700}
+.msg{padding:10px;border-radius:8px;margin:10px 0;font-size:15px}
+.msg.e{background:#fee4e2;color:var(--r)}.msg.k{background:var(--g2);color:var(--g)}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.muted{color:var(--m);font-size:14px}
+.login{max-width:420px;margin:40px auto;padding:0 12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scroll{overflow-x:auto}
+@media(max-width:380px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const SB_URL='https://fpbblgetqjhwulpkanoy.supabase.co', SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZwYmJsZ2V0cWpod3VscGthbm95Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNDc5NzYsImV4cCI6MjExMTcyMzk3Nn0.i0s3pMk5smH6JGHfRvBJmZk9-hoFCmVXZC60J-h_Ivk';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
+const MN=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const mlabel=d=>{const x=new Date(d+'T00:00:00');return MN[x.getMonth()]+' '+x.getFullYear()};
+const today=()=>new Date().toISOString().slice(0,10);
+const ym=d=>d.slice(0,7);
+const S={user:null,role:null,settings:{},apts:[],pays:[],exps:[],cats:[],tab:'sum',msg:null,sel:null,sumFrom:null,sumTo:null,sum:null,confirm:null};
+
+function setMsg(t,k){S.msg=t?{t,k}:null;}
+function msgHtml(){return S.msg?`<div class="msg ${S.msg.k==='e'?'e':'k'}">${esc(S.msg.t)}</div>`:''}
+
+function monthsFrom(start){ // list of first-of-month strings from start to current month
+  const out=[];let [y,m]=start.split('-').map(Number);const n=new Date();
+  while(y<n.getFullYear()||(y===n.getFullYear()&&m<=n.getMonth()+1)){out.push(`${y}-${String(m).padStart(2,'0')}-01`);m++;if(m>12){m=1;y++}}
+  return out;
+}
+function aptStatement(apt){
+  const amt=Number(S.settings.monthly_amount||0);
+  const months=monthsFrom(S.settings.start_month||today().slice(0,7)+'-01');
+  const mine=S.pays.filter(p=>p.apartment_id===apt.id);
+  const rows=months.map(m=>{const paid=mine.filter(p=>p.month===m).reduce((a,p)=>a+Number(p.amount),0);return{m,req:amt,paid,diff:paid-amt}});
+  const due=amt*months.length, paid=mine.reduce((a,p)=>a+Number(p.amount),0);
+  return{rows,due,paid,arrears:due-paid,mine};
+}
+
+async function loadAll(){
+  const [st,ap,pa,ca]=await Promise.all([
+    sb.from('settings').select('*'),
+    sb.from('apartments').select('*').order('id'),
+    sb.from('payments').select('*').order('paid_on',{ascending:false}).order('id',{ascending:false}),
+    sb.from('categories').select('*').order('name')]);
+  S.settings=Object.fromEntries((st.data||[]).map(r=>[r.key,r.value]));
+  S.apts=(ap.data||[]).sort((a,b)=>a.number.localeCompare(b.number,undefined,{numeric:true}));
+  S.pays=pa.data||[];S.cats=(ca.data||[]).map(c=>c.name);
+  if(S.role==='manager'){const ex=await sb.from('expenses').select('*').order('spent_on',{ascending:false}).order('id',{ascending:false});S.exps=ex.data||[]}
+  if(!S.sumFrom){S.sumFrom=S.settings.start_month||today().slice(0,8)+'01';S.sumTo=today()}
+  await loadSummary();
+}
+async function loadSummary(){
+  const r=await sb.rpc('summary',{p_from:S.sumFrom,p_to:S.sumTo});
+  S.sum=r.data;
+}
+async function boot(){
+  const {data}=await sb.auth.getSession();
+  S.user=data.session?.user||null;
+  if(!S.user){render();return}
+  await sb.rpc('claim_apartment');
+  const m=await sb.rpc('is_manager');
+  S.role=m.data===true?'manager':'owner';
+  S.tab='sum';
+  await loadAll();render();
+}
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){S.user=null;S.role=null;render()}});
+
+function renderLogin(){
+  $('#app').innerHTML=`<div class="login"><div class="card"><h2>إدارة العمارة</h2>
+  <p class="muted">سجّل الدخول بالإيميل وكلمة السر. لو أول مرة، اضغط "حساب جديد" بنفس الإيميل المسجل عند مدير العمارة.</p>
+  ${msgHtml()}
+  <label>الإيميل</label><input id="em" type="email" inputmode="email" dir="ltr" autocomplete="username">
+  <label>كلمة السر (٦ حروف على الأقل)</label><input id="pw" type="password" dir="ltr" autocomplete="current-password">
+  <button class="p" id="li">دخول</button>
+  <button class="s" id="su" style="width:100%;margin-top:10px;padding:11px">حساب جديد</button></div></div>`;
+  $('#li').onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});
+    if(error){setMsg('الإيميل أو كلمة السر غلط','e');render()}else{setMsg(null);boot()}};
+  $('#su').onclick=async()=>{const e=$('#em').value.trim(),p=$('#pw').value;
+    if(!e||p.length<6){setMsg('اكتب الإيميل وكلمة سر ٦ حروف على الأقل','e');render();return}
+    const {data,error}=await sb.auth.signUp({email:e,password:p});
+    if(error){setMsg('تعذر إنشاء الحساب: '+error.message,'e');render();return}
+    if(!data.session){setMsg('تم إنشاء الحساب. افتح الإيميل لتأكيده ثم ادخل.','k');render();return}
+    setMsg(null);boot()};
+}
+
+function render(){
+  if(!S.user){renderLogin();return}
+  const mg=S.role==='manager';
+  const tabs=mg?[['sum','الملخص'],['pay','تحصيل'],['exp','مصروفات'],['apt','الشقق'],['set','إعدادات']]:[['sum','الملخص'],['mine','شقتي']];
+  $('#app').innerHTML=`<header><h1>${esc(S.settings.building_name||'إدارة العمارة')}</h1><button id="out">خروج</button></header>
+  <nav>${tabs.map(([k,l])=>`<button data-t="${k}" class="${S.tab===k?'on':''}">${l}</button>`).join('')}</nav>
+  <main>${msgHtml()}<div id="v"></div></main>`;
+  $('#out').onclick=async()=>{await sb.auth.signOut()};
+  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;S.sel=null;S.confirm=null;setMsg(null);render()});
+  ({sum:vSum,pay:vPay,exp:vExp,apt:vApt,set:vSet,mine:vMine})[S.tab]();
+}
+const V=h=>{$('#v').innerHTML=h};
+async function act(fn,okMsg){
+  const r=await fn();
+  if(r&&r.error){setMsg('حصل خطأ: '+r.error.message,'e');render();return false}
+  setMsg(okMsg,'k');await loadAll();render();return true;
+}
+
+function vSum(){
+  const s=S.sum||{collected:0,spent:0,balance_total:0,by_category:[],by_month:[]};
+  V(`<div class="card"><h2>الفترة</h2><div class="two"><div><label>من</label><input type="date" id="f" value="${S.sumFrom}"></div><div><label>إلى</label><input type="date" id="t" value="${S.sumTo}"></div></div></div>
+  <div class="grid"><div class="kpi"><span>إجمالي المتحصلات</span><b class="num">${fmt(s.collected)}</b></div><div class="kpi"><span>إجمالي المصروفات</span><b class="num">${fmt(s.spent)}</b></div>
+  <div class="kpi"><span>الفرق في الفترة</span><b class="num">${fmt(s.collected-s.spent)}</b></div><div class="kpi"><span>الرصيد الحالي (كل الفترات)</span><b class="num">${fmt(s.balance_total)}</b></div></div>
+  <div class="card" style="margin-top:12px"><h2>المصروفات حسب البند</h2>${s.by_category.length?`<table><tr><th>البند</th><th>المبلغ</th></tr>${s.by_category.map(r=>`<tr><td>${esc(r.category)}</td><td class="num">${fmt(r.total)}</td></tr>`).join('')}</table>`:'<p class="muted">مفيش مصروفات في الفترة دي</p>'}</div>
+  <div class="card"><h2>المتحصلات شهرًا بشهر</h2>${s.by_month.length?`<table><tr><th>الشهر</th><th>المبلغ</th></tr>${s.by_month.map(r=>`<tr><td>${mlabel(r.month)}</td><td class="num">${fmt(r.total)}</td></tr>`).join('')}</table>`:'<p class="muted">مفيش متحصلات في الفترة دي</p>'}</div>
+  <p class="muted">الفلوس محفوظة عند أمين الصندوق. الرصيد = كل المتحصلات - كل المصروفات.</p>`);
+  const ch=async()=>{S.sumFrom=$('#f').value||S.sumFrom;S.sumTo=$('#t').value||S.sumTo;await loadSummary();vSum()};
+  $('#f').onchange=ch;$('#t').onchange=ch;
+}
+
+function stmtHtml(apt){
+  const st=aptStatement(apt);
+  return `<div class="card"><h2>شقة ${esc(apt.number)} ${apt.owner_name?'- '+esc(apt.owner_name):''}</h2>
+  <div class="grid"><div class="kpi"><span>المطلوب لحد دلوقتي</span><b class="num">${fmt(st.due)}</b></div><div class="kpi"><span>المدفوع</span><b class="num">${fmt(st.paid)}</b></div></div>
+  <p class="${st.arrears>0?'bad':'ok'}">${st.arrears>0?'متأخر: '+fmt(st.arrears):(st.arrears<0?'مدفوع مقدمًا: '+fmt(-st.arrears):'مفيش متأخرات')}</p>
+  <div class="scroll"><table><tr><th>الشهر</th><th>المطلوب</th><th>المدفوع</th><th>الفرق</th></tr>${st.rows.map(r=>`<tr><td>${mlabel(r.m)}</td><td class="num">${fmt(r.req)}</td><td class="num">${fmt(r.paid)}</td><td class="num ${r.diff<0?'bad':'ok'}">${fmt(r.diff)}</td></tr>`).join('')}</table></div>
+  <h2 style="margin-top:14px">الدفعات</h2>${st.mine.length?`<table><tr><th>التاريخ</th><th>عن شهر</th><th>المبلغ</th><th>مرجع انستا باي</th></tr>${st.mine.map(p=>`<tr><td class="num">${p.paid_on}</td><td>${mlabel(p.month)}</td><td class="num">${fmt(p.amount)}</td><td class="num">${esc(p.reference||'')}</td></tr>`).join('')}</table>`:'<p class="muted">لسه مفيش دفعات</p>'}</div>`;
+}
+function vMine(){
+  if(!S.apts.length){V('<div class="card"><p>لسه مفيش شقة مربوطة بحسابك. اطلب من مدير العمارة يسجل إيميلك على شقتك، وبعدها اعمل خروج ودخول.</p></div>');return}
+  V(S.apts.map(stmtHtml).join(''));
+}
+
+function vPay(){
+  const amt=S.settings.monthly_amount||'';
+  const nowM=today().slice(0,7);
+  const arrears=S.apts.map(a=>({a,...aptStatement(a)})).filter(x=>x.arrears>0).sort((x,y)=>y.arrears-x.arrears);
+  V(`<div class="card"><h2>تسجيل دفعة</h2>
+  <label>الشقة</label><select id="pa">${S.apts.map(a=>`<option value="${a.id}">شقة ${esc(a.number)}${a.owner_name?' - '+esc(a.owner_name):''}</option>`).join('')}</select>
+  <div class="two"><div><label>عن شهر</label><input type="month" id="pm" value="${nowM}"></div><div><label>تاريخ الدفع</label><input type="date" id="pd" value="${today()}"></div></div>
+  <label>المبلغ</label><input type="number" inputmode="decimal" id="pv" value="${esc(amt)}">
+  <label>رقم عملية انستا باي (اختياري)</label><input id="pr" dir="ltr">
+  <label>ملاحظات (اختياري)</label><input id="pn">
+  <button class="p" id="ps">حفظ الدفعة</button></div>
+  <div class="card"><h2>المتأخرين</h2>${arrears.length?`<table><tr><th>الشقة</th><th>المالك</th><th>المتأخر</th></tr>${arrears.map(x=>`<tr><td>${esc(x.a.number)}</td><td>${esc(x.a.owner_name||'')}</td><td class="num bad">${fmt(x.arrears)}</td></tr>`).join('')}</table>`:'<p class="ok">مفيش متأخرات</p>'}</div>
+  <div class="card"><h2>آخر الدفعات</h2>${S.pays.length?`<table>${S.pays.slice(0,40).map(p=>{const a=S.apts.find(x=>x.id===p.apartment_id);return `<tr><td>شقة ${esc(a?a.number:'?')}<div class="muted">${p.paid_on} - عن ${mlabel(p.month)}</div></td><td class="num">${fmt(p.amount)}</td><td>${S.confirm==='p'+p.id?`<button class="d" data-ok="${p.id}">تأكيد الحذف</button>`:`<button class="d" data-del="${p.id}">حذف</button>`}</td></tr>`}).join('')}</table>`:'<p class="muted">لسه مفيش دفعات</p>'}</div>`);
+  $('#ps').onclick=()=>{const v=Number($('#pv').value),m=$('#pm').value;
+    if(!(v>0)||!m){setMsg('اكتب المبلغ والشهر','e');render();return}
+    act(()=>sb.from('payments').insert({apartment_id:Number($('#pa').value),paid_on:$('#pd').value||today(),month:m+'-01',amount:v,reference:$('#pr').value.trim()||null,notes:$('#pn').value.trim()||null}),'تم تسجيل الدفعة')};
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{S.confirm='p'+b.dataset.del;vPay()});
+  document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>act(()=>sb.from('payments').delete().eq('id',b.dataset.ok),'تم حذف الدفعة'));
+}
+
+function vExp(){
+  V(`<div class="card"><h2>تسجيل مصروف</h2>
+  <label>البند</label><select id="ec">${S.cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select>
+  <div class="two"><div><label>المبلغ</label><input type="number" inputmode="decimal" id="ev"></div><div><label>التاريخ</label><input type="date" id="ed" value="${today()}"></div></div>
+  <label>تفاصيل (اختياري)</label><input id="en">
+  <button class="p" id="es">حفظ المصروف</button></div>
+  <div class="card"><h2>آخر المصروفات</h2>${S.exps.length?`<table>${S.exps.slice(0,50).map(e=>`<tr><td>${esc(e.category)}<div class="muted">${e.spent_on}${e.description?' - '+esc(e.description):''}</div></td><td class="num">${fmt(e.amount)}</td><td>${S.confirm==='e'+e.id?`<button class="d" data-ok="${e.id}">تأكيد الحذف</button>`:`<button class="d" data-del="${e.id}">حذف</button>`}</td></tr>`).join('')}</table>`:'<p class="muted">لسه مفيش مصروفات</p>'}</div>`);
+  $('#es').onclick=()=>{const v=Number($('#ev').value);if(!(v>0)){setMsg('اكتب المبلغ','e');render();return}
+    act(()=>sb.from('expenses').insert({category:$('#ec').value,amount:v,spent_on:$('#ed').value||today(),description:$('#en').value.trim()||null}),'تم تسجيل المصروف')};
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{S.confirm='e'+b.dataset.del;vExp()});
+  document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>act(()=>sb.from('expenses').delete().eq('id',b.dataset.ok),'تم حذف المصروف'));
+}
+
+function vApt(){
+  if(S.sel){const a=S.apts.find(x=>x.id===S.sel);if(a){V(`<button class="s" id="bk">رجوع</button><div style="height:10px"></div>${stmtHtml(a)}`);$('#bk').onclick=()=>{S.sel=null;vApt()};return}}
+  V(`<div class="card"><h2>إضافة شقة</h2><label>رقم الشقة</label><input id="nn"><button class="p" id="na">إضافة</button></div>
+  ${S.apts.map(a=>`<div class="card"><div class="row"><b>شقة ${esc(a.number)}</b><span class="muted">${a.owner_user?'الحساب مربوط':''}</span></div>
+  <label>اسم المالك</label><input data-f="owner_name" data-id="${a.id}" value="${esc(a.owner_name)}">
+  <label>التليفون</label><input data-f="phone" data-id="${a.id}" dir="ltr" value="${esc(a.phone)}">
+  <label>إيميل المالك (للدخول والعرض)</label><input data-f="owner_email" data-id="${a.id}" dir="ltr" value="${esc(a.owner_email)}">
+  <div class="row" style="margin-top:10px"><button class="s" data-save="${a.id}">حفظ</button><button class="s" data-st="${a.id}">كشف الشقة</button>${S.confirm==='a'+a.id?`<button class="d" data-ok="${a.id}">تأكيد الحذف</button>`:`<button class="d" data-del="${a.id}">حذف</button>`}</div></div>`).join('')}`);
+  $('#na').onclick=()=>{const n=$('#nn').value.trim();if(!n){setMsg('اكتب رقم الشقة','e');render();return}act(()=>sb.from('apartments').insert({number:n}),'تمت إضافة الشقة')};
+  document.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{const id=b.dataset.save;const g=f=>document.querySelector(`[data-f="${f}"][data-id="${id}"]`).value.trim()||null;
+    act(()=>sb.from('apartments').update({owner_name:g('owner_name'),phone:g('phone'),owner_email:g('owner_email')}).eq('id',id),'تم حفظ بيانات الشقة')});
+  document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{S.sel=Number(b.dataset.st);vApt()});
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{S.confirm='a'+b.dataset.del;vApt()});
+  document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>act(()=>sb.from('apartments').delete().eq('id',b.dataset.ok),'تم حذف الشقة (لو ليها دفعات مش هتتحذف)'));
+}
+
+function vSet(){
+  V(`<div class="card"><h2>الإعدادات</h2>
+  <label>اسم العمارة</label><input id="sn" value="${esc(S.settings.building_name)}">
+  <label>المساهمة الشهرية لكل شقة</label><input id="sa" type="number" inputmode="decimal" value="${esc(S.settings.monthly_amount)}">
+  <label>أول شهر في النظام</label><input id="sm" type="month" value="${esc((S.settings.start_month||'').slice(0,7))}">
+  <button class="p" id="ss">حفظ الإعدادات</button></div>
+  <div class="card"><h2>بنود المصروفات</h2><table>${S.cats.map(c=>`<tr><td>${esc(c)}</td><td><button class="d" data-c="${esc(c)}">حذف</button></td></tr>`).join('')}</table>
+  <div class="two" style="margin-top:10px"><input id="cn" placeholder="بند جديد"><button class="s" id="ca">إضافة</button></div></div>`);
+  $('#ss').onclick=()=>act(()=>sb.from('settings').upsert([{key:'building_name',value:$('#sn').value.trim()||'عمارتنا'},{key:'monthly_amount',value:String(Number($('#sa').value)||0)},{key:'start_month',value:($('#sm').value||today().slice(0,7))+'-01'}]),'تم حفظ الإعدادات');
+  $('#ca').onclick=()=>{const n=$('#cn').value.trim();if(n)act(()=>sb.from('categories').insert({name:n}),'تمت إضافة البند')};
+  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>act(()=>sb.from('categories').delete().eq('name',b.dataset.c),'تم حذف البند'));
+}
+boot();
+</script>
+</body>
+</html>
